@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Plant Library — Fullstack</title>
+<style>
+/* (styles unchanged from original for brevity) */
+:root{--accent:#2e8b57;--muted:#666;--danger:#d9534f}
+*{box-sizing:border-box}
+body{
+  font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  gap:16px;
+  background:linear-gradient(180deg,#f7fbf7,#fff);
+  padding:14px;
+}
+.sidebar{
+  width:320px;
+  max-height:calc(100vh - 28px);
+  overflow:auto;
+  background:linear-gradient(180deg, #fff, #fbfbfb);
+  border-radius:10px;
+  padding:12px;
+  box-shadow:0 8px 22px rgba(0,0,0,0.06);
+}
+.main{
+  flex:1;
+  max-height:calc(100vh - 28px);
+  overflow:auto;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+header.appbar{ display:flex; gap:8px; align-items:center; }
+.search-wrap{ position:relative; flex:1; }
+.search{ width:100%; padding:10px 36px 10px 12px; border-radius:8px; border:1px solid #ddd; font-size:15px; }
+.search-clear{ position:absolute; right:6px; top:50%; transform:translateY(-50%); background:transparent; border:none; font-size:18px; cursor:pointer; color:#999; }
+.btn{ background:var(--accent); color:white; border:none; padding:10px 12px; border-radius:8px; cursor:pointer; }
+.btn.secondary{ background:#eee; color:#222; }
+.btn.warn{ background:var(--danger) }
+.hamburger{ width:40px;height:40px;border-radius:8px;border:none;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.06); display:flex;align-items:center;justify-content:center;cursor:pointer;margin-left:8px; }
+.tree-node{ margin:6px 0; }
+.node-row{ display:flex; gap:8px; align-items:center; }
+.node-toggle{ width:22px; height:22px; text-align:center; line-height:22px; border-radius:4px; border:1px solid #eee; cursor:pointer; font-size:12px; background:#fafafa }
+.node-label{ cursor:pointer; flex:1; padding:6px 8px; border-radius:6px; }
+.node-label.active{ background:#eef8f0; font-weight:600; color:var(--accent) }
+.node-actions{ display:flex; gap:6px; }
+#plant-list{ display:grid; grid-template-columns: repeat(auto-fill, minmax(220px,1fr)); gap:12px; }
+.plant-card{ background:white; border-radius:10px; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,0.06); display:flex; flex-direction:column; }
+.plant-card img{ width:100%; height:150px; object-fit:cover; background:#f4f4f4 }
+.plant-body{ padding:10px; display:flex; gap:8px; align-items:flex-start; }
+.plant-body .meta{ flex:1; }
+.plant-title{ font-weight:700; margin-bottom:6px }
+.plant-desc{ font-size:13px; color:var(--muted); max-height:54px; overflow:hidden; text-overflow:ellipsis }
+.tag{ display:inline-block; padding:4px 8px; border-radius:999px; background:#f0f0f0; font-size:12px; color:#333; margin-top:8px }
+.modal-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,0.45); display:none; align-items:center; justify-content:center; z-index:60; }
+.modal{ background:white; border-radius:10px; padding:16px; width:min(760px,96%); max-height:90vh; overflow:auto; box-shadow:0 14px 50px rgba(0,0,0,0.25); }
+.form-row{ display:flex; gap:8px; margin:8px 0; align-items:center; }
+.form-row input, .form-row select, textarea { flex:1; padding:8px; border-radius:6px; border:1px solid #ddd; }
+label{ font-size:13px; color:var(--muted); display:block; margin-bottom:6px; }
+.small{ font-size:13px; color:var(--muted) }
+footer.app-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:12px }
+@media (max-width:980px){ body{ flex-direction:column; padding:10px } .sidebar{ width:100%; max-height:none; order:2 } }
+.plant-details-page { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 1000; overflow-y: auto; padding: 20px; }
+.plant-details-header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+.back-button { padding: 8px 16px; border-radius: 4px; border: none; background: #f0f0f0; cursor: pointer; }
+.plant-images-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.plant-images-gallery img { width: 100%; height: 200px; object-fit: cover; border-radius: 8px; }
+.image-manager { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.image-item { position: relative; width: 100px; height: 100px; }
+.image-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.image-actions { position: absolute; top: 0; right: 0; display: flex; gap: 4px; padding: 4px; background: rgba(0,0,0,0.6); border-top-right-radius: 8px; border-bottom-left-radius: 8px; }
+.image-action-btn { padding: 4px; border: none; background: transparent; color: white; cursor: pointer; font-size: 14px; }
+.image-action-btn:hover { color: #ffd700; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong>Categories</strong>
+    <button title="Manage categories" id="hamburger" class="hamburger" aria-label="Manage categories">
+      <svg width="18" height="14" viewBox="0 0 18 14" fill="none" xmlns="http://www.w3.org/2000/svg"><rect y="1" width="18" height="2" rx="1" fill="#333"/><rect y="6" width="18" height="2" rx="1" fill="#333"/><rect y="11" width="18" height="2" rx="1" fill="#333"/></svg>
+    </button>
+  </div>
+
+  <p class="small" style="margin:8px 0 12px 0">Click a category to filter plants. Expand nodes to reveal subcategories.</p>
+
+  <div id="sidebar-tree"></div>
+
+  <hr style="margin:12px 0">
+
+  <div>
+    <strong>Quick Add</strong>
+    <div class="form-row" style="margin-top:8px">
+      <input id="quick-name" placeholder="New category name" />
+      <button class="btn secondary" id="quick-add">Add</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <header class="appbar">
+    <div class="search-wrap">
+      <input id="search" class="search" placeholder="Search name, description, category path..." />
+      <button id="clear-search" class="search-clear" title="Clear search" aria-label="Clear search">✕</button>
+    </div>
+    <button class="btn" id="add-plant-btn">Add Plant</button>
+  </header>
+
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="small">Showing <strong id="count">0</strong></div>
+    <div style="flex:1"></div>
+    <div class="small">Filter: <span id="active-filter">All</span></div>
+  </div>
+
+  <div id="plant-list"></div>
+</div>
+
+<!-- Plant modal -->
+<div id="plant-modal-back" class="modal-backdrop">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 id="plant-modal-title">Add Plant</h3>
+
+    <div style="display:flex;gap:12px;align-items:flex-start;">
+      <div style="width:100%">
+        <div style="width:100%;border-radius:8px;overflow:hidden;background:#f4f4f4;">
+          <div id="preview-imgs" class="image-manager">
+            <span id="no-img" class="small">No images</span>
+          </div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:12px;align-items:center;">
+          <div style="flex:1">
+            <input type="file" id="plant-images" accept="image/*" multiple />
+            <div class="small" style="margin-top:6px">Select new images to add to existing ones</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <label>Name</label>
+      <input type="text" id="plant-name" placeholder="Plant name" />
+    </div>
+
+    <div style="margin-top:12px">
+      <label>Details / Description</label>
+      <textarea id="plant-details" rows="4" placeholder="Notes, care tips..."></textarea>
+    </div>
+
+    <div style="margin-top:12px">
+      <label>Category (select by drilling down)</label>
+      <div id="cascading-selects" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      <div class="small" style="margin-top:6px">Choose a top-level category, then pick a subcategory if desired.</div>
+    </div>
+
+    <div class="form-row" style="margin-top:12px">
+      <button id="save-plant" class="btn">Save</button>
+      <button id="cancel-plant" class="btn secondary">Cancel</button>
+      <div style="flex:1"></div>
+      <button id="delete-plant" class="btn warn" style="display:none">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Category manager modal -->
+<div id="cat-modal-back" class="modal-backdrop">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3>Manage Categories & Subcategories</h3>
+    <p class="small">Use the tree to add/edit/delete nodes. Renaming will update plants' saved paths automatically. Deleting removes subtree and clears plant references that pointed to deleted paths.</p>
+
+    <div style="margin-top:12px" id="manage-tree"></div>
+
+    <hr style="margin:12px 0" />
+
+    <div style="display:flex;gap:8px;align-items:center">
+      <input id="new-node-name" placeholder="New node name" />
+      <select id="new-node-parent"><option value="">(top level)</option></select>
+      <button class="btn" id="add-node-btn">Add Node</button>
+    </div>
+
+    <footer class="app-actions">
+      <button class="btn secondary" id="close-cat-btn">Close</button>
+    </footer>
+  </div>
+</div>
+
+<!-- details modal -->
+<div id="details-back" class="modal-backdrop">
+  <div class="modal" id="details-modal"></div>
+</div>
+
+<div id="plant-details-page" class="plant-details-page" style="display:none"></div>
+
+<script>
+/* Fullstack frontend - talks to /api endpoints
+   Make sure server runs and .env configured:
+     MONGODB_URI, CLOUDINARY_*, PORT
+*/
+
+/* Helpers */
+function uid(prefix='id'){ return prefix+'_'+Math.random().toString(36).slice(2,9); }
+function escapeHtml(s){ return (s||'').toString().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+function arraysEqual(a,b){ if(!a||!b) return false; if(a.length!==b.length) return false; for(let i=0;i<a.length;i++){ if(a[i]!==b[i]) return false;} return true; }
+function readAsDataURL(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=e=>res(e.target.result); r.onerror=rej; r.readAsDataURL(file); }); }
+
+/* DOM refs */
+const sidebarTree = document.getElementById('sidebar-tree');
+const plantList = document.getElementById('plant-list');
+const countEl = document.getElementById('count');
+const activeFilterEl = document.getElementById('active-filter');
+const searchInput = document.getElementById('search');
+const clearSearchBtn = document.getElementById('clear-search');
+
+const hamburger = document.getElementById('hamburger');
+const catModalBack = document.getElementById('cat-modal-back');
+const manageTreeEl = document.getElementById('manage-tree');
+const newNodeName = document.getElementById('new-node-name');
+const newNodeParent = document.getElementById('new-node-parent');
+const addNodeBtn = document.getElementById('add-node-btn');
+const closeCatBtn = document.getElementById('close-cat-btn');
+
+const addPlantBtn = document.getElementById('add-plant-btn');
+const plantModalBack = document.getElementById('plant-modal-back');
+const previewImgs = document.getElementById('preview-imgs');
+const noImg = document.getElementById('no-img');
+const plantImagesInput = document.getElementById('plant-images');
+const plantNameInput = document.getElementById('plant-name');
+const plantDetailsInput = document.getElementById('plant-details');
+const cascadingSelects = document.getElementById('cascading-selects');
+const savePlantBtn = document.getElementById('save-plant');
+const cancelPlantBtn = document.getElementById('cancel-plant');
+const deletePlantBtn = document.getElementById('delete-plant');
+
+const quickAddInput = document.getElementById('quick-name');
+const quickAddBtn = document.getElementById('quick-add');
+
+const detailsBack = document.getElementById('details-back');
+const detailsModal = document.getElementById('details-modal');
+
+let categories = [];
+let plants = [];
+let activeFilterPath = null;
+let expandedNodes = new Set();
+let currentEditingPlant = null;
+
+/* ---------- Server API calls ---------- */
+async function fetchCats(){
+  const res = await fetch('/api/categories');
+  if (!res.ok) throw new Error('Failed to load categories');
+  return await res.json();
+}
+async function fetchPlants(){
+  const res = await fetch('/api/plants');
+  if (!res.ok) throw new Error('Failed to load plants');
+  return await res.json();
+}
+async function addNodeServer(name, parentId) {
+  console.log("Adding node:", name, "with parentId:", parentId || '(missing)');
+  const res = await fetch('/api/categories', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, parentId })
+  });
+  if (!res.ok) throw new Error('Failed to add node');
+  return await res.json();
+}
+async function renameNodeServer(id, newName){
+  const res = await fetch(`/api/categories/${id}`, { method: 'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name: newName }) });
+  if (!res.ok) throw new Error('Failed to rename');
+  return await res.json();
+}
+async function deleteNodeServer(id){
+  const res = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete node');
+  return await res.json();
+}
+async function uploadFilesToServer(files){
+  // accepts FileList or array of File
+  const fd = new FormData();
+  for (const f of files) fd.append('images', f);
+  const res = await fetch('/api/upload', { method: 'POST', body: fd });
+  if (!res.ok) throw new Error('Upload failed');
+  return await res.json(); // returns array of { url, public_id }
+}
+async function createPlantOnServer(data, newFiles){
+  // data: { name, details, catPath, id? , images: existing urls[] }
+  const fd = new FormData();
+  fd.append('name', data.name);
+  fd.append('details', data.details || '');
+  fd.append('catPath', JSON.stringify(data.catPath || []));
+  if (data.id) fd.append('id', data.id);
+  // include existing image urls to keep
+  (data.images || []).forEach(u => fd.append('existingImages', u));
+  for (const f of newFiles) fd.append('images', f);
+  const method = data.id ? 'PUT' : 'POST';
+  const url = data.id ? `/api/plants/${data.id}` : '/api/plants';
+  const res = await fetch(url, { method, body: fd });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error('Failed to save plant: ' + txt);
+  }
+  return await res.json();
+}
+async function deletePlantServer(id){
+  const res = await fetch(`/api/plants/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete plant');
+  return await res.json();
+}
+
+/* ---------- Tree helpers (client-side view of categories) ---------- */
+function flatten(nodes, parentPath=[]){
+  let out = [];
+  for (const n of nodes){
+    const path = [...parentPath, n.name];
+    out.push({ id: n._id || n.id, name: n.name, path });
+    if (n.children && n.children.length) out = out.concat(flatten(n.children, path));
+  }
+  return out;
+}
+function findNode(nodes, id){
+  for (const n of nodes){
+    if ((n._id && n._id===id) || n.id===id) return n;
+    if (n.children){
+      const f = findNode(n.children, id);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+function getPathById(nodes, id){
+  for (const n of nodes){
+    if ((n._id && n._id===id) || n.id===id) return [n.name];
+    if (n.children){
+      const sub = getPathById(n.children, id);
+      if (sub) return [n.name].concat(sub);
+    }
+  }
+  return null;
+}
+
+/* ---------- Render sidebar tree (collapsible) ---------- */
+function // NOTE: Ensure each node object retains its _id from backend so we can pass it to addNodeServer
+renderSidebarTree(container, nodes, level=0){
+  container.innerHTML = '';
+  function makeNode(n, lvl){
+    const wrapper = document.createElement('div');
+    wrapper.className = 'tree-node';
+    wrapper.style.paddingLeft = (lvl*8) + 'px';
+    const row = document.createElement('div');
+    row.className = 'node-row';
+    const toggle = document.createElement('div');
+    toggle.className = 'node-toggle';
+    if (n.children && n.children.length) toggle.textContent = expandedNodes.has(n._id || n.id) ? '−' : '+';
+    else toggle.textContent = '';
+    toggle.onclick = (e)=>{ e.stopPropagation(); if (n.children && n.children.length){ if (expandedNodes.has(n._id || n.id)) expandedNodes.delete(n._id || n.id); else expandedNodes.add(n._id || n.id); renderAll(); } };
+    const label = document.createElement('div');
+    label.className = 'node-label';
+    const path = getPathById(categories, n._id || n.id);
+    if (activeFilterPath && arraysEqual(activeFilterPath, path)) label.classList.add('active');
+    label.textContent = n.name;
+    label.onclick = (e)=>{ activeFilterPath = path; activeFilterEl.textContent = path.join(' › '); renderPlants(); renderAll(); };
+
+    const actions = document.createElement('div');
+    actions.className = 'node-actions';
+    const addBtn = document.createElement('button'); addBtn.className='btn secondary'; addBtn.textContent='+'; addBtn.title='Add child'; addBtn.onclick = async (e) => {
+  e.stopPropagation();
+  const child = prompt('Child name');
+  if (child) {
+    console.log(`Adding node: ${child} with parentId: ${n._id}`);
+    await addNodeServer(child, n._id);
+    await loadAndRender();
+  }
+};
+
+    const editBtn = document.createElement('button'); editBtn.className='btn secondary'; editBtn.textContent='✎'; editBtn.title='Rename'; editBtn.onclick = async (e)=>{ e.stopPropagation(); const nn = prompt('Rename node', n.name); if (nn && nn.trim()){ try{ await renameNodeServer(n._id || n.id, nn.trim()); await loadAndRender(); }catch(err){ alert('Failed: '+err.message); } } };
+    const delBtn = document.createElement('button'); delBtn.className='btn warn'; delBtn.textContent='🗑'; delBtn.title='Delete'; delBtn.onclick = async (e)=>{ e.stopPropagation(); if (confirm('Delete this node and its subnodes? Plants referencing them will be cleared.')){ try{ await deleteNodeServer(n._id || n.id); await loadAndRender(); }catch(err){ alert('Failed: '+err.message); } } };
+    actions.appendChild(addBtn); actions.appendChild(editBtn); actions.appendChild(delBtn);
+
+    row.appendChild(toggle); row.appendChild(label); row.appendChild(actions);
+    wrapper.appendChild(row);
+
+    if (n.children && n.children.length && expandedNodes.has(n._id || n.id)){
+      for (const ch of n.children){
+        const cnode = makeNode(ch, lvl+1);
+        wrapper.appendChild(cnode);
+      }
+    }
+    return wrapper;
+  }
+  for (const n of nodes){
+    container.appendChild(makeNode(n, level));
+  }
+}
+
+/* ---------- Manage tree rendering (in modal) ---------- */
+function renderManageTree(){
+  manageTreeEl.innerHTML = '';
+  // NOTE: Ensure each node object retains its _id from backend so we can pass it to addNodeServer
+renderSidebarTree(manageTreeEl, categories, 0);
+  newNodeParent.innerHTML = '<option value="">(top level)</option>';
+  flatten(categories).forEach(item=>{
+    const opt = document.createElement('option'); opt.value = item.id; opt.textContent = item.path.join(' › ');
+    newNodeParent.appendChild(opt);
+  });
+}
+
+/* ---------- Plant cascading selects ---------- */
+function buildCascadingSelects(){
+  cascadingSelects.innerHTML = '';
+  const top = categories;
+  if (!top || !top.length) return;
+  const sel0 = createSelectForLevel(top, 0);
+  cascadingSelects.appendChild(sel0);
+}
+function createSelectForLevel(nodesAtLevel, levelIndex){
+  const sel = document.createElement('select');
+  sel.style.minWidth = '160px';
+  const noneOpt = document.createElement('option'); noneOpt.value = ''; noneOpt.textContent = '(none)'; sel.appendChild(noneOpt);
+  nodesAtLevel.forEach(n=>{
+    const o = document.createElement('option'); o.value = n._id || n.id; o.textContent = n.name; sel.appendChild(o);
+  });
+  sel.onchange = (e)=>{
+    while (cascadingSelects.childElementCount > levelIndex + 1) cascadingSelects.removeChild(cascadingSelects.lastChild);
+    const chosenId = sel.value;
+    if (!chosenId) return;
+    const node = findNode(categories, chosenId);
+    if (node && node.children && node.children.length){
+      const next = createSelectForLevel(node.children, levelIndex+1);
+      cascadingSelects.appendChild(next);
+    }
+  };
+  return sel;
+}
+function setCascadingToPath(catPath){
+  cascadingSelects.innerHTML = '';
+  if (!catPath || !catPath.length) return;
+  let nodesAtLevel = categories;
+  for (let i=0;i<catPath.length;i++){
+    const sel = createSelectForLevel(nodesAtLevel, i);
+    cascadingSelects.appendChild(sel);
+    let chosenNode = nodesAtLevel.find(x=>x.name === catPath[i]);
+    if (!chosenNode){ sel.value = ''; break; }
+    sel.value = chosenNode._id || chosenNode.id;
+    nodesAtLevel = chosenNode.children || [];
+  }
+}
+function getCatPathFromCascades(){
+  const path = [];
+  for (let i=0;i<cascadingSelects.children.length;i++){
+    const sel = cascadingSelects.children[i];
+    if (!sel.value) break;
+    const node = findNode(categories, sel.value);
+    if (!node) break;
+    path.push(node.name);
+  }
+  return path;
+}
+
+/* ---------- Rendering plants grid ---------- */
+function normalize(s){ return (s||'').toString().toLowerCase(); }
+function plantMatches(p, q){
+  if (!q) return true;
+  q = normalize(q);
+  if (normalize(p.name).includes(q)) return true;
+  if (normalize(p.details).includes(q)) return true;
+  if (p.catPath && p.catPath.join(' › ').toLowerCase().includes(q)) return true;
+  return false;
+}
+function plantMatchesFilter(p){
+  if (!activeFilterPath) return true;
+  if (!p.catPath || !p.catPath.length) return false;
+  if (p.catPath.length < activeFilterPath.length) return false;
+  for (let i=0;i<activeFilterPath.length;i++){
+    if (p.catPath[i] !== activeFilterPath[i]) return false;
+  }
+  return true;
+}
+function renderPlants(){
+  plantList.innerHTML = '';
+  const q = searchInput.value.trim();
+  const filtered = plants.filter(p => plantMatches(p, q) && plantMatchesFilter(p));
+  countEl.textContent = filtered.length;
+  filtered.forEach(p=>{
+    const card = document.createElement('div'); card.className = 'plant-card';
+    let mainImgSrc = (p.images && p.images.length) ? p.images[0] : '';
+    const img = document.createElement('img'); img.src = mainImgSrc; img.alt = p.name || '';
+    card.appendChild(img);
+    if (p.images && p.images.length > 1) {
+      const thumbs = document.createElement('div');
+      thumbs.style.display = 'flex';
+      thumbs.style.gap = '2px';
+      thumbs.style.margin = '4px 0 0 0';
+      p.images.slice(1).forEach(src=>{
+        const t = document.createElement('img');
+        t.src = src;
+        t.style.width = '32px';
+        t.style.height = '32px';
+        t.style.objectFit = 'cover';
+        t.style.borderRadius = '4px';
+        thumbs.appendChild(t);
+      });
+      card.appendChild(thumbs);
+    }
+    const body = document.createElement('div'); body.className = 'plant-body';
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const title = document.createElement('div'); title.className='plant-title'; title.textContent = p.name || '(no name)';
+    const desc = document.createElement('div'); desc.className='plant-desc'; desc.textContent = p.details || '';
+    const tag = document.createElement('div'); tag.className='tag';
+    tag.textContent = (p.catPath && p.catPath.length) ? p.catPath[p.catPath.length - 1] : 'Uncategorized';
+    meta.appendChild(title); meta.appendChild(desc); meta.appendChild(tag);
+    const actions = document.createElement('div'); actions.style.display='flex'; actions.style.flexDirection='column'; actions.style.gap='6px';
+    const viewBtn = document.createElement('button'); viewBtn.className='btn secondary'; viewBtn.textContent='View'; viewBtn.onclick = ()=> openDetails(p._id || p.id);
+    const editBtn = document.createElement('button'); editBtn.className='btn'; editBtn.textContent='Edit'; editBtn.onclick = ()=> openPlantModal('edit', p._id || p.id);
+    const delBtn = document.createElement('button'); delBtn.className='btn warn'; delBtn.textContent='Delete'; delBtn.onclick = async ()=> { if (confirm('Delete plant?')){ try{ await deletePlantServer(p._id || p.id); await loadAndRender(); }catch(err){ alert('Failed: '+err.message); } } };
+    actions.appendChild(viewBtn); actions.appendChild(editBtn); actions.appendChild(delBtn);
+    body.appendChild(meta); body.appendChild(actions);
+    card.appendChild(body);
+    plantList.appendChild(card);
+  });
+  activeFilterEl.textContent = activeFilterPath ? activeFilterPath.join(' › ') : 'All';
+}
+
+/* ---------- Plant CRUD UI (server-backed) ---------- */
+addPlantBtn.addEventListener('click', ()=> { openPlantModal('add'); });
+
+function downloadImage(dataUrl, filename) {
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+function resetPreview(){
+  previewImgs.innerHTML = '';
+  noImg.style.display = 'inline-block';
+}
+
+/* Open modal */
+function openPlantModal(mode='add', plantId=null){
+  plantModalBack.style.display = 'flex';
+  currentEditingPlant = null;
+  resetPreview();
+  plantImagesInput.value = '';
+  deletePlantBtn.style.display = 'none';
+  buildCascadingSelects();
+
+  if (mode === 'add'){
+    document.getElementById('plant-modal-title').textContent = 'Add Plant';
+    plantNameInput.value = '';
+    plantDetailsInput.value = '';
+    currentEditingPlant = null;
+  } else {
+    document.getElementById('plant-modal-title').textContent = 'Edit Plant';
+    const p = plants.find(x=> (x._id && x._id===plantId) || x.id===plantId );
+    if (!p) return alert('Plant not found');
+    currentEditingPlant = plantId;
+    plantNameInput.value = p.name;
+    plantDetailsInput.value = p.details;
+    if (p.images && p.images.length) {
+      previewImgs.innerHTML = '';
+      p.images.forEach((src, idx) => {
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'image-item';
+        const img = document.createElement('img'); img.src = src;
+        const actions = document.createElement('div'); actions.className = 'image-actions';
+        const downloadBtn = document.createElement('button'); downloadBtn.className = 'image-action-btn'; downloadBtn.innerHTML = '⭳'; downloadBtn.title = 'Download'; downloadBtn.onclick = () => downloadImage(src, `plant-image-${idx+1}.jpg`);
+        const deleteBtn = document.createElement('button'); deleteBtn.className = 'image-action-btn'; deleteBtn.innerHTML = '×'; deleteBtn.title = 'Delete'; deleteBtn.onclick = async () => {
+          if(!confirm('Delete this image?')) return;
+          // call backend to remove image (we will call edit plant with existingImages excluding this url)
+          p.images.splice(idx,1);
+          try{
+            await createPlantOnServer({ id: p._id || p.id, name: p.name, details: p.details, catPath: p.catPath, images: p.images }, [] );
+            await loadAndRender();
+            openPlantModal('edit', p._id || p.id);
+          }catch(err){ alert('Failed to delete image: '+err.message); }
+        };
+        actions.appendChild(downloadBtn); actions.appendChild(deleteBtn);
+        itemDiv.appendChild(img); itemDiv.appendChild(actions);
+        previewImgs.appendChild(itemDiv);
+      });
+      noImg.style.display = 'none';
+    }
+    setCascadingToPath(p.catPath || []);
+    deletePlantBtn.style.display = 'inline-block';
+  }
+}
+
+/* preview selected new files */
+plantImagesInput.addEventListener('change', (e)=>{
+  const files = Array.from(e.target.files);
+  previewImgs.innerHTML = '';
+  if (!files.length) { noImg.style.display='inline-block'; return; }
+  noImg.style.display='none';
+  files.forEach((f, idx) => {
+    const itemDiv = document.createElement('div'); itemDiv.className = 'image-item';
+    const img = document.createElement('img');
+    const reader = new FileReader();
+    reader.onload = (ev) => { img.src = ev.target.result;
+      const actions = document.createElement('div'); actions.className = 'image-actions';
+      const removeBtn = document.createElement('button'); removeBtn.className = 'image-action-btn'; removeBtn.innerHTML = '×'; removeBtn.title = 'Remove';
+      removeBtn.onclick = () => {
+        const dt = new DataTransfer();
+        const input = plantImagesInput;
+        for (let i = 0; i < input.files.length; i++) { if (i !== idx) dt.items.add(input.files[i]); }
+        input.files = dt.files;
+        itemDiv.remove();
+        if (!input.files.length) noImg.style.display = 'inline-block';
+      };
+      actions.appendChild(removeBtn);
+      itemDiv.appendChild(img); itemDiv.appendChild(actions);
+    };
+    reader.readAsDataURL(f);
+    previewImgs.appendChild(itemDiv);
+  });
+});
+
+/* save plant (create or update) */
+savePlantBtn.addEventListener('click', async ()=>{
+  try{
+    savePlantBtn.disabled = true; savePlantBtn.textContent = 'Saving...';
+    const name = plantNameInput.value.trim();
+    const details = plantDetailsInput.value.trim();
+    const catPath = getCatPathFromCascades();
+    if (!name){ alert('Please enter a name'); return; }
+    // prepare data
+    const existingImages = [];
+    if (currentEditingPlant){
+      const existing = plants.find(x=> (x._id && x._id===currentEditingPlant) || x.id===currentEditingPlant );
+      if (existing && existing.images) existingImages.push(...existing.images);
+    }
+    const newFiles = Array.from(plantImagesInput.files || []);
+    const payload = { id: currentEditingPlant, name, details, catPath, images: existingImages };
+    await createPlantOnServer(payload, newFiles);
+    await loadAndRender();
+    closePlantModal();
+  }catch(err){
+    console.error(err);
+    alert('Failed to save plant: '+err.message);
+  }finally{
+    savePlantBtn.disabled = false; savePlantBtn.textContent = 'Save';
+  }
+});
+
+cancelPlantBtn.addEventListener('click', ()=> closePlantModal());
+deletePlantBtn.addEventListener('click', async ()=> {
+  if (!currentEditingPlant) return;
+  if (!confirm('Delete this plant?')) return;
+  try{
+    await deletePlantServer(currentEditingPlant);
+    await loadAndRender();
+    closePlantModal();
+  }catch(err){ alert('Failed to delete: '+err.message); }
+});
+
+function closePlantModal(){
+  plantModalBack.style.display = 'none';
+  currentEditingPlant = null;
+  resetPreview();
+  plantImagesInput.value = '';
+}
+
+/* Delete plant helper used elsewhere */
+async function deletePlant(id){
+  await deletePlantServer(id);
+  await loadAndRender();
+}
+
+/* ---------- Details modal ---------- */
+function openDetails(plantId) {
+  const p = plants.find(x=> (x._id && x._id===plantId) || x.id===plantId );
+  if (!p) return;
+  const detailsPage = document.getElementById('plant-details-page');
+  let imagesGallery = '';
+  if (p.images && p.images.length) {
+    imagesGallery = `
+      <div class="plant-images-gallery">
+        ${p.images.map(src => `<img src="${src}" alt="${p.name}">`).join('')}
+      </div>
+    `;
+  }
+  detailsPage.innerHTML = `
+    <div class="plant-details-header">
+      <button class="back-button" onclick="closeDetails()">← Back</button>
+      <h2>${escapeHtml(p.name)}</h2>
+    </div>
+    ${imagesGallery}
+    <div class="plant-meta">
+      <div class="category-path small" style="margin-bottom:16px">
+        ${(p.catPath && p.catPath.length) ? p.catPath.join(' › ') : 'Uncategorized'}
+      </div>
+      <div class="details-text" style="white-space:pre-wrap">
+        ${escapeHtml(p.details||'')}
+      </div>
+    </div>
+    <div style="display:flex;gap:16px;margin-top:24px">
+      <button class="btn" onclick="openPlantModal('edit', '${p._id || p.id}')">Edit</button>
+      <button class="btn warn" onclick="if(confirm('Delete this plant?')){ deletePlant('${p._id || p.id}'); closeDetails(); }">
+        Delete
+      </button>
+    </div>
+  `;
+  detailsPage.style.display = 'block';
+  document.body.style.overflow = 'hidden';
+}
+function closeDetails() {
+  const detailsPage = document.getElementById('plant-details-page');
+  detailsPage.style.display = 'none';
+  detailsPage.innerHTML = '';
+  document.body.style.overflow = '';
+}
+window.openPlantModalFromDetails = function(id) { closeDetails(); openPlantModal('edit', id); };
+
+/* ---------- Category manager actions ---------- */
+hamburger.addEventListener('click', async ()=> { catModalBack.style.display = 'flex'; await loadAndRender(); renderManageTree(); });
+closeCatBtn.addEventListener('click', ()=> { catModalBack.style.display = 'none'; });
+
+addNodeBtn.addEventListener('click', async ()=>{
+  const name = newNodeName.value.trim();
+  const parent = newNodeParent.value || null;
+  if (!name) return alert('Enter a name');
+  try{ await addNodeServer(name, parent); newNodeName.value=''; await loadAndRender(); renderManageTree(); renderAll(); }catch(err){ alert('Failed: '+err.message); }
+});
+
+/* Quick add */
+quickAddBtn.addEventListener('click', async ()=>{
+  const v = quickAddInput.value.trim();
+  if (!v) return alert('Enter a name');
+  try{ await addNodeServer(v, null); quickAddInput.value=''; await loadAndRender(); }catch(err){ alert('Failed: '+err.message); }
+});
+
+/* Search */
+searchInput.addEventListener('input', ()=> renderPlants());
+clearSearchBtn.addEventListener('click', ()=>{ searchInput.value=''; renderPlants(); });
+
+/* Close modals when clicking backdrop */
+[plantModalBack, catModalBack, detailsBack].forEach(el=>{
+  el.addEventListener('click', (e)=>{ if (e.target === el) el.style.display = 'none'; });
+});
+
+/* ---------- Load data and initial render ---------- */
+async function loadAndRender(){
+  try{
+    categories = await fetchCats();
+    plants = await fetchPlants();
+  }catch(err){
+    console.error('Failed to load data', err);
+    alert('Failed to load data from server: '+err.message);
+  }
+  sidebarTree.innerHTML = '';
+  // NOTE: Ensure each node object retains its _id from backend so we can pass it to addNodeServer
+renderSidebarTree(sidebarTree, categories, 0);
+  renderManageTree();
+  renderPlants();
+}
+/* initial */
+loadAndRender();
+</script>
+
+<script>
+function renderAll() {
+    if (typeof loadAndRender === 'function') {
+        loadAndRender();
+    } else {
+        console.error("renderAll() was called but loadAndRender() is not defined");
+    }
+}
+</script>
+
+</body>
+</html>
